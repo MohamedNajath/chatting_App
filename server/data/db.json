@@ -1,0 +1,290 @@
+{
+  "users": [
+    {
+      "id": "usr_alex",
+      "name": "Alex Rivera",
+      "username": "alex",
+      "email": "alex@pulsechat.app",
+      "passwordHash": "951a673508e92665997265cca260994a:963b79c05b58e9112220234c19e8f2693e454222404c5b19e2febf0311ff19c4fe290b5e9845e5c84d5f04dc9a53ce84ee6cb68ccbd0cdad96ae81e26815e5ba",
+      "bio": "Building ultra-responsive Android apps",
+      "avatarColor": "#2563EB",
+      "avatarUrl": null,
+      "lastSeen": "2026-12-26T21:53:29.389Z",
+      "createdAt": "2026-12-25T20:57:57.002Z"
+    },
+    {
+      "id": "usr_maya",
+      "name": "Maya Lin",
+      "username": "maya",
+      "email": "maya@pulsechat.app",
+      "passwordHash": "951a673508e92665997265cca260994a:963b79c05b58e9112220234c19e8f2693e454222404c5b19e2febf0311ff19c4fe290b5e9845e5c84d5f04dc9a53ce84ee6cb68ccbd0cdad96ae81e26815e5ba",
+      "bio": "UI/UX designer • Coffee & photography",
+      "avatarColor": "#DB2777",
+      "avatarUrl": null,
+      "lastSeen": "2026-12-26T20:52:57.002Z",
+      "createdAt": "2026-12-25T21:37:57.002Z"
+    },
+    {
+      "id": "usr_omar",
+      "name": "Omar Hassan",
+      "username": "omar",
+      "email": "omar@pulsechat.app",
+      "passwordHash": "951a673508e92665997265cca260994a:963b79c05b58e9112220234c19e8f2693e454222404c5b19e2febf0311ff19c4fe290b5e9845e5c84d5f04dc9a53ce84ee6cb68ccbd0cdad96ae81e26815e5ba",
+      "bio": "Real-time systems & Socket.IO enthusiast",
+      "avatarColor": "#0D9488",
+      "avatarUrl": null,
+      "lastSeen": "2026-12-26T20:39:57.002Z",
+      "createdAt": "2026-12-25T22:27:57.002Z"
+    },
+    {
+      "id": "usr_elena",
+      "name": "Elena Petrova",
+      "username": "elena",
+      "email": "elena@pulsechat.app",
+      "passwordHash": "951a673508e92665997265cca260994a:963b79c05b58e9112220234c19e8f2693e454222404c5b19e2febf0311ff19c4fe290b5e9845e5c84d5f04dc9a53ce84ee6cb68ccbd0cdad96ae81e26815e5ba",
+      "bio": "Music, travel & weekend hikes",
+      "avatarColor": "#7C3AED",
+      "avatarUrl": null,
+      "lastSeen": "2026-12-26T20:12:57.002Z",
+      "createdAt": "2026-12-25T23:17:57.002Z"
+    }
+  ],
+  "conversations": [
+    {
+      "id": "conv_alex_maya",
+      "type": "direct",
+      "name": null,
+      "description": "",
+      "avatarColor": "#DB2777",
+      "participantIds": [
+        "usr_alex",
+        "usr_maya"
+      ],
+      "createdBy": "usr_maya",
+      "createdAt": "2026-12-26T15:37:57.002Z",
+      "updatedAt": "2026-12-26T21:52:43.690Z"
+    },
+    {
+      "id": "conv_group_builders",
+      "type": "group",
+      "name": "Android Builders Lab",
+      "description": "Design reviews, Expo builds, and quick standups.",
+      "avatarColor": "#4F46E5",
+      "participantIds": [
+        "usr_alex",
+        "usr_maya",
+        "usr_omar",
+        "usr_elena"
+      ],
+      "createdBy": "usr_alex",
+      "createdAt": "2026-12-26T08:57:57.002Z",
+      "updatedAt": "2026-12-26T20:45:57.002Z"
+    },
+    {
+      "id": "conv_alex_omar",
+      "type": "direct",
+      "name": null,
+      "description": "",
+      "avatarColor": "#0D9488",
+      "participantIds": [
+        "usr_alex",
+        "usr_omar"
+      ],
+      "createdBy": "usr_omar",
+      "createdAt": "2026-12-26T12:37:57.002Z",
+      "updatedAt": "2026-12-26T20:15:57.002Z"
+    }
+  ],
+  "messages": [
+    {
+      "id": "msg_a8601db6a0b90c0c",
+      "conversationId": "conv_alex_maya",
+      "senderId": "usr_maya",
+      "type": "text",
+      "text": "Hey Alex! Just tested the new Android layout on my Pixel — the animations feel super snappy!",
+      "attachment": null,
+      "replyToId": null,
+      "reactions": {
+        "🔥": [
+          "usr_alex"
+        ]
+      },
+      "readBy": [
+        "usr_maya",
+        "usr_alex"
+      ],
+      "deliveredTo": [
+        "usr_maya",
+        "usr_alex"
+      ],
+      "deleted": false,
+      "createdAt": "2026-12-26T20:22:57.002Z"
+    },
+    {
+      "id": "msg_1bed48d118e7151f",
+      "conversationId": "conv_alex_maya",
+      "senderId": "usr_alex",
+      "type": "text",
+      "text": "Awesome! I also added keyboard-aware scrolling, dark mode, and voice note recording.",
+      "attachment": null,
+      "replyToId": "msg_a8601db6a0b90c0c",
+      "reactions": {
+        "❤️": [
+          "usr_maya"
+        ]
+      },
+      "readBy": [
+        "usr_alex",
+        "usr_maya"
+      ],
+      "deliveredTo": [
+        "usr_alex",
+        "usr_maya"
+      ],
+      "deleted": false,
+      "createdAt": "2026-12-26T20:29:57.002Z"
+    },
+    {
+      "id": "msg_a89713c45ceeeca0",
+      "conversationId": "conv_alex_maya",
+      "senderId": "usr_maya",
+      "type": "text",
+      "text": "Try long-pressing any message to drop an emoji reaction or reply. Looks so clean in dark mode too!",
+      "attachment": null,
+      "replyToId": null,
+      "reactions": {},
+      "readBy": [
+        "usr_maya",
+        "usr_alex"
+      ],
+      "deliveredTo": [
+        "usr_maya",
+        "usr_alex"
+      ],
+      "deleted": false,
+      "createdAt": "2026-12-26T20:53:57.002Z"
+    },
+    {
+      "id": "msg_d959a310bd9f39a1",
+      "conversationId": "conv_group_builders",
+      "senderId": "usr_omar",
+      "type": "text",
+      "text": "Socket.IO presence & typing indicators are live on the backend. Latency is under 20ms locally!",
+      "attachment": null,
+      "replyToId": null,
+      "reactions": {
+        "🚀": [
+          "usr_alex",
+          "usr_maya",
+          "usr_elena"
+        ]
+      },
+      "readBy": [
+        "usr_omar",
+        "usr_alex",
+        "usr_maya",
+        "usr_elena"
+      ],
+      "deliveredTo": [
+        "usr_omar",
+        "usr_alex",
+        "usr_maya",
+        "usr_elena"
+      ],
+      "deleted": false,
+      "createdAt": "2026-12-26T19:22:57.002Z"
+    },
+    {
+      "id": "msg_300a45561a674097",
+      "conversationId": "conv_group_builders",
+      "senderId": "usr_elena",
+      "type": "text",
+      "text": "Can we share screenshots, PDFs, and quick voice notes directly from the composer?",
+      "attachment": null,
+      "replyToId": null,
+      "reactions": {},
+      "readBy": [
+        "usr_elena",
+        "usr_alex",
+        "usr_maya",
+        "usr_omar"
+      ],
+      "deliveredTo": [
+        "usr_elena",
+        "usr_alex",
+        "usr_maya",
+        "usr_omar"
+      ],
+      "deleted": false,
+      "createdAt": "2026-12-26T20:07:57.002Z"
+    },
+    {
+      "id": "msg_345369dda8bc13cd",
+      "conversationId": "conv_group_builders",
+      "senderId": "usr_alex",
+      "type": "text",
+      "text": "Yep! Tap the attachment icon for photos/camera/files, or hold/tap the mic for voice messages.",
+      "attachment": null,
+      "replyToId": "msg_300a45561a674097",
+      "reactions": {
+        "👍": [
+          "usr_elena",
+          "usr_omar"
+        ]
+      },
+      "readBy": [
+        "usr_alex",
+        "usr_elena",
+        "usr_maya",
+        "usr_omar"
+      ],
+      "deliveredTo": [
+        "usr_alex",
+        "usr_elena",
+        "usr_maya",
+        "usr_omar"
+      ],
+      "deleted": false,
+      "createdAt": "2026-12-26T20:45:57.002Z"
+    },
+    {
+      "id": "msg_1c7c00ddf6e807dd",
+      "conversationId": "conv_alex_omar",
+      "senderId": "usr_omar",
+      "type": "text",
+      "text": "Ping me once you spin up Expo on Android — I can send a test voice note right away.",
+      "attachment": null,
+      "replyToId": null,
+      "reactions": {},
+      "readBy": [
+        "usr_omar",
+        "usr_alex"
+      ],
+      "deliveredTo": [
+        "usr_omar",
+        "usr_alex"
+      ],
+      "deleted": false,
+      "createdAt": "2026-12-26T20:15:57.003Z"
+    },
+    {
+      "id": "msg_ec5d559c26da92f2",
+      "conversationId": "conv_alex_maya",
+      "senderId": "usr_alex",
+      "type": "text",
+      "text": "Hi",
+      "attachment": null,
+      "replyToId": null,
+      "reactions": {},
+      "readBy": [
+        "usr_alex"
+      ],
+      "deliveredTo": [
+        "usr_alex"
+      ],
+      "deleted": false,
+      "clientTempId": "tmp_1798321963677_ns8a8q",
+      "createdAt": "2026-12-26T21:52:43.690Z"
+    }
+  ]
+}

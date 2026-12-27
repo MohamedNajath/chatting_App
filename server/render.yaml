@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: pulsechat-server
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: 3001
+      - key: JWT_SECRET
+        generateValue: true
+      # Optional: Free Metered.ca OpenRelay TURN credentials for audio calls without VPN
+      # - key: METERED_TURN_DOMAIN
+      #   value: your-app.metered.live
+      # - key: METERED_TURN_API_KEY
+      #   value: your-api-key
+      # Or custom self-hosted / Twilio TURN server (comma-separated URLs supported)
+      # - key: TURN_URLS
+      #   value: turn:turn.example.com:3478?transport=udp,turn:turn.example.com:3478?transport=tcp,turns:turn.example.com:443?transport=tcp
+      # - key: TURN_USERNAME
+      #   value: your-turn-user
+      # - key: TURN_CREDENTIAL
+      #   value: your-turn-password

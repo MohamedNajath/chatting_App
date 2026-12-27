@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "PulseChat",
+    "slug": "pulsechat",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.pulsechat.app",
+      "softwareKeyboardLayoutMode": "resize",
+      "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "backgroundColor": "#2563EB"
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.WAKE_LOCK",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.CHANGE_NETWORK_STATE",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.INTERNET"
+      ]
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.pulsechat.app"
+    },
+    "plugins": [
+      "./plugins/withPulseChatWebRTC",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow PulseChat to access your microphone to send voice messages and make audio calls.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow PulseChat to access your photos to share images in chat.",
+          "cameraPermission": "Allow PulseChat to access your camera to take and share photos."
+        }
+      ],
+      "expo-document-picker",
+      "expo-sharing",
+      "expo-status-bar"
+    ]
+  }
+}
