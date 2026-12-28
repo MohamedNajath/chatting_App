@@ -9,6 +9,7 @@ import {
   normalizeServerUrl,
   SERVER_URL_STORAGE_KEY,
 } from '../config';
+import { PUSH_TOKEN_STORAGE_KEY } from '../services/pushNotifications';
 
 interface AuthContextValue {
   user: User | null;
@@ -103,6 +104,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    try {
+      const pushToken = await AsyncStorage.getItem(PUSH_TOKEN_STORAGE_KEY);
+      if (pushToken) {
+        await api.unregisterPushToken(pushToken);
+        await AsyncStorage.removeItem(PUSH_TOKEN_STORAGE_KEY);
+      }
+    } catch (err) {
+      console.warn('[push] Could not unregister this device on logout:', err);
+    }
+
     socketManager.disconnect();
     api.setToken(null);
     setToken(null);

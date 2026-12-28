@@ -1,5 +1,6 @@
 const { getDb, scheduleSave, createId, buildMessageDto, buildConversationDto, sanitizeUser } = require('./db');
 const { verifyToken } = require('./auth');
+const { isExpoPushToken, sendExpoPushNotifications } = require('./push');
 
 const RING_TIMEOUT_MS = 45000;
 const CALL_DISCONNECT_GRACE_MS = 30000;
@@ -506,7 +507,11 @@ function setupSocket(io) {
       }
 
       const onlineSet = getOnlineUserIds();
-      if (!onlineSet.has(resolvedTargetId)) {
+      const pushTokens = Array.isArray(callee.pushTokens)
+        ? Array.from(new Set(callee.pushTokens.filter(isExpoPushToken)))
+        : [];
+      const targetOnline = onlineSet.has(resolvedTargetId);
+      if (!targetOnline && pushTokens.length === 0) {
         persistCallLogMessage({
           conversationId,
           callerId: userId,
@@ -557,11 +562,46 @@ function setupSocket(io) {
       userActiveCall.set(userId, callId);
       userActiveCall.set(resolvedTargetId, callId);
 
-      emitToUser(resolvedTargetId, 'call:incoming', {
-        callId,
-        conversationId,
-        caller: sanitizeUser(caller, onlineSet),
-      });
+      if (targetOnline) {
+        emitToUser(resolvedTargetId, 'call:incoming', {
+          callId,
+          conversationId,
+          caller: sanitizeUser(caller, onlineSet),
+        });
+      }
+
+      if (pushTokens.length > 0) {
+        const messages = pushTokens.map((pushToken) => ({
+          to: pushToken,
+          title: 'Incoming audio call',
+          body: `${caller.name} is calling you`,
+          sound: 'default',
+          priority: 'high',
+          channelId: 'incoming-calls',
+          ttl: Math.ceil(RING_TIMEOUT_MS / 1000),
+          data: { type: 'incoming_call', callId, conversationId },
+        }));
+
+        void sendExpoPushNotifications(messages)
+          .then((tickets) => {
+            const invalidTokens = new Set();
+            tickets.forEach((ticket, index) => {
+              if (ticket.status !== 'error') return;
+              if (ticket.details?.error === 'DeviceNotRegistered') {
+                invalidTokens.add(pushTokens[index]);
+              } else {
+                console.warn('[push] Expo rejected an incoming-call notification:', ticket.message);
+              }
+            });
+            if (invalidTokens.size > 0) {
+              callee.pushTokens = pushTokens.filter((pushToken) => !invalidTokens.has(pushToken));
+              scheduleSave();
+            }
+          })
+          .catch((err) => {
+            console.warn('[push] Failed to deliver incoming-call notification:', err.message);
+          });
+      }
 
       emitToUser(userId, 'call:ringing', {
         callId,
@@ -619,6 +659,28 @@ function setupSocket(io) {
       const isParticipant = call && (call.calleeId === userId || call.callerId === userId);
       if (typeof ack === 'function') {
         ack({ ok: Boolean(isParticipant) });
+      }
+    });
+
+    socket.on('call:lookup', ({ callId } = {}, ack) => {
+      const call = activeCalls.get(callId);
+      if (!call || call.calleeId !== userId || call.acceptedAt) {
+        if (typeof ack === 'function') ack({ ok: false });
+        return;
+      }
+
+      const caller = getDb().users.find((user) => user.id === call.callerId);
+      if (typeof ack === 'function') {
+        ack(
+          caller
+            ? {
+                ok: true,
+                callId,
+                conversationId: call.conversationId,
+                caller: sanitizeUser(caller, getOnlineUserIds()),
+              }
+            : { ok: false }
+        );
       }
     });
 

@@ -7,12 +7,18 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Alert, Vibration } from 'react-native';
+import { Alert, AppState, Platform, Vibration } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
 import * as Haptics from 'expo-haptics';
 import { AudioModule, setAudioModeAsync } from 'expo-audio';
 
 import { ActiveCall, Conversation, User } from '../types';
 import { api } from '../services/api';
+import {
+  PUSH_TOKEN_STORAGE_KEY,
+  registerForPushNotificationsAsync,
+} from '../services/pushNotifications';
 import { socketManager } from '../services/socket';
 import {
   getWebRTCModule,
@@ -62,6 +68,8 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   const iceRestartTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const iceRecoveryPendingRef = useRef(false);
   const iceRecoveryExhaustedRef = useRef(false);
+  const pendingIncomingPushCallRef = useRef<string | null>(null);
+  const incomingPushLookupRef = useRef<string | null>(null);
 
   const stopRingVibration = () => {
     try {
@@ -70,6 +78,144 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       // ignore
     }
   };
+
+  const presentIncomingCall = useCallback(
+    ({
+      callId,
+      conversationId,
+      caller,
+    }: {
+      callId: string;
+      conversationId: string;
+      caller: User;
+    }) => {
+      const current = activeCallRef.current;
+      if (current?.callId === callId) return;
+      if (current && current.status !== 'ended') {
+        socketManager.getSocket()?.emit('call:reject', { callId, reason: 'busy' });
+        return;
+      }
+
+      if (endResetTimerRef.current) {
+        clearTimeout(endResetTimerRef.current);
+      }
+      setMinimized(false);
+      setActiveCall({
+        callId,
+        conversationId,
+        peer: caller,
+        direction: 'incoming',
+        status: 'incoming',
+        muted: false,
+        peerMuted: false,
+        speaker: false,
+        durationSec: 0,
+        webrtcAvailable: isWebRTCAvailable(),
+      });
+      Vibration.vibrate([0, 700, 500], true);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    },
+    []
+  );
+
+  const resolveIncomingPushCall = useCallback(
+    (callId: string) => {
+      const socket = socketManager.getSocket();
+      if (!socket?.connected) {
+        pendingIncomingPushCallRef.current = callId;
+        return;
+      }
+      if (incomingPushLookupRef.current === callId) return;
+
+      incomingPushLookupRef.current = callId;
+      pendingIncomingPushCallRef.current = callId;
+      socket.timeout(5000).emit(
+        'call:lookup',
+        { callId },
+        (
+          err: Error | null,
+          res?: {
+            ok: boolean;
+            callId?: string;
+            conversationId?: string;
+            caller?: User;
+          }
+        ) => {
+          incomingPushLookupRef.current = null;
+          if (pendingIncomingPushCallRef.current === callId) {
+            pendingIncomingPushCallRef.current = null;
+          }
+          if (err || !res?.ok || !res.caller || !res.conversationId) return;
+          presentIncomingCall({
+            callId,
+            conversationId: res.conversationId,
+            caller: res.caller,
+          });
+        }
+      );
+    },
+    [presentIncomingCall]
+  );
+
+  useEffect(() => {
+    if (!user || !token) return;
+    let active = true;
+    let registering = false;
+    let registeredToken: string | null = null;
+
+    const syncPushToken = async () => {
+      if (registering) return;
+      registering = true;
+      try {
+        const pushToken = await registerForPushNotificationsAsync();
+        if (!pushToken || !active || pushToken === registeredToken) return;
+        await api.registerPushToken(pushToken);
+        if (!active) return;
+        await AsyncStorage.setItem(PUSH_TOKEN_STORAGE_KEY, pushToken);
+        registeredToken = pushToken;
+      } catch (err) {
+        console.warn('[push] Could not register this device for incoming calls:', err);
+      } finally {
+        registering = false;
+      }
+    };
+
+    void syncPushToken();
+    const appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void syncPushToken();
+    });
+    return () => {
+      active = false;
+      appStateSubscription.remove();
+    };
+  }, [user?.id, token]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+
+    const handleNotificationResponse = (response: Notifications.NotificationResponse) => {
+      const data = response.notification.request.content.data;
+      const callId = data?.type === 'incoming_call' ? data.callId : null;
+      if (typeof callId !== 'string' || pendingIncomingPushCallRef.current === callId) return;
+
+      pendingIncomingPushCallRef.current = callId;
+      resolveIncomingPushCall(callId);
+      Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(
+        (err) => console.warn('[push] Could not dismiss the answered call notification:', err)
+      );
+      Notifications.clearLastNotificationResponse();
+    };
+
+    const subscription =
+      Notifications.addNotificationResponseReceivedListener(handleNotificationResponse);
+    Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (response) handleNotificationResponse(response);
+      })
+      .catch((err) => console.warn('[push] Could not read the last notification response:', err));
+
+    return () => subscription.remove();
+  }, [resolveIncomingPushCall]);
 
   const cleanupMedia = useCallback(() => {
     stopRingVibration();
@@ -391,31 +537,16 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
         conversationId: string;
         caller: User;
       }) => {
-        if (activeCallRef.current && activeCallRef.current.status !== 'ended') {
-          socket.emit('call:reject', { callId, reason: 'busy' });
-          return;
-        }
-        if (endResetTimerRef.current) {
-          clearTimeout(endResetTimerRef.current);
-        }
-        setMinimized(false);
-        setActiveCall({
-          callId,
-          conversationId,
-          peer: caller,
-          direction: 'incoming',
-          status: 'incoming',
-          muted: false,
-          peerMuted: false,
-          speaker: false,
-          durationSec: 0,
-          webrtcAvailable: isWebRTCAvailable(),
-        });
-        Vibration.vibrate([0, 700, 500], true);
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        presentIncomingCall({ callId, conversationId, caller });
       };
 
       const onSocketConnect = () => {
+        const pendingCallId = pendingIncomingPushCallRef.current;
+        if (pendingCallId) {
+          incomingPushLookupRef.current = null;
+          resolveIncomingPushCall(pendingCallId);
+        }
+
         const current = activeCallRef.current;
         if (!current || current.status === 'ended' || current.callId === 'pending') return;
 
@@ -618,8 +749,21 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       socket.on('call:ice-candidate', onIceCandidate);
       socket.on('call:mute-state', onMuteState);
       socket.on('call:ended', onEnded);
+      if (socket.connected) onSocketConnect();
     });
-  }, [user?.id, token, cleanupMedia, setupPeerConnection, flushPendingIce, startDurationTimer, scheduleClearCall, restartIce, requestIceRecovery]);
+  }, [
+    user?.id,
+    token,
+    cleanupMedia,
+    setupPeerConnection,
+    flushPendingIce,
+    startDurationTimer,
+    scheduleClearCall,
+    restartIce,
+    requestIceRecovery,
+    presentIncomingCall,
+    resolveIncomingPushCall,
+  ]);
 
   useEffect(() => {
     return () => {

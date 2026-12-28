@@ -2,6 +2,7 @@ const express = require('express');
 const { getDb, scheduleSave, createId, sanitizeUser } = require('../db');
 const { hashPassword, verifyPassword, signToken, requireAuth } = require('../auth');
 const { AVATAR_COLORS } = require('../config');
+const { isExpoPushToken } = require('../push');
 
 function createAuthRouter(getOnlineUserIds) {
   const router = express.Router();
@@ -117,6 +118,44 @@ function createAuthRouter(getOnlineUserIds) {
       io.emit('user:updated', { user: sanitized });
     }
     return res.json({ user: sanitized });
+  });
+
+  router.post('/push-token', requireAuth, (req, res) => {
+    const pushToken = req.body?.pushToken;
+    if (!isExpoPushToken(pushToken)) {
+      return res.status(400).json({ error: 'A valid Expo push token is required' });
+    }
+
+    const db = getDb();
+    for (const user of db.users) {
+      if (user.id !== req.userId && Array.isArray(user.pushTokens)) {
+        user.pushTokens = user.pushTokens.filter((token) => token !== pushToken);
+      }
+    }
+
+    const user = req.user;
+    const pushTokens = Array.isArray(user.pushTokens) ? user.pushTokens : [];
+    user.pushTokens = pushTokens.filter((token) => token !== pushToken);
+    user.pushTokens.push(pushToken);
+    if (user.pushTokens.length > 10) {
+      user.pushTokens.splice(0, user.pushTokens.length - 10);
+    }
+    scheduleSave();
+    return res.json({ ok: true });
+  });
+
+  router.delete('/push-token', requireAuth, (req, res) => {
+    const pushToken = req.body?.pushToken;
+    if (!isExpoPushToken(pushToken)) {
+      return res.status(400).json({ error: 'A valid Expo push token is required' });
+    }
+
+    const user = req.user;
+    if (Array.isArray(user.pushTokens)) {
+      user.pushTokens = user.pushTokens.filter((token) => token !== pushToken);
+      scheduleSave();
+    }
+    return res.json({ ok: true });
   });
 
   return router;

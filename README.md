@@ -157,6 +157,12 @@ eas build -p android --profile preview
 
 (Or double-click `build-android-apk.bat`.) When finished, Expo gives you a download link & QR code to share with anyone — they just install the APK on Android, create an account, and call you!
 
+## Incoming Calls While the App Is in the Background
+
+PulseChat registers an Expo push token for each signed-in device. The backend sends high-priority incoming-call notifications through Expo Push Service, so Android can display and sound the call alert even after the app's Socket.IO connection is suspended. Tapping the notification opens PulseChat and resumes the pending call.
+
+For Android APKs, configure Firebase Cloud Messaging v1 credentials for this EAS project in the EAS dashboard before building. iOS builds also require APNs credentials. Users must allow notifications; Android's **Incoming calls** notification channel must not be silenced. Expo Go is not a substitute for testing push delivery—use an EAS development or production build on a physical device.
+
 ## Production Checklist
 
 - Set a strong `JWT_SECRET` environment variable on the server.

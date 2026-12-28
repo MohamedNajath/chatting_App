@@ -112,6 +112,20 @@ class ApiClient {
     }>('/api/config/ice');
   }
 
+  registerPushToken(pushToken: string) {
+    return this.request<{ ok: boolean }>('/api/auth/push-token', {
+      method: 'POST',
+      body: JSON.stringify({ pushToken }),
+    });
+  }
+
+  unregisterPushToken(pushToken: string) {
+    return this.request<{ ok: boolean }>('/api/auth/push-token', {
+      method: 'DELETE',
+      body: JSON.stringify({ pushToken }),
+    });
+  }
+
   register(payload: { name: string; email: string; password: string; bio?: string }) {
     return this.request<{ token: string; user: User }>('/api/auth/register', {
       method: 'POST',
