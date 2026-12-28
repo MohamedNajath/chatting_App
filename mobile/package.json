@@ -2,13 +2,14 @@
   "name": "pulsechat-mobile",
   "version": "1.0.0",
   "main": "index.ts",
-  "scripts": {
-    "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
-    "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
-  },
+ "scripts": {
+  "start": "expo start",
+  "android": "expo start --android",
+  "ios": "expo start --ios",
+  "web": "expo start --web",
+  "typecheck": "tsc --noEmit",
+  "postinstall": "patch-package"
+},
   "dependencies": {
     "@expo/vector-icons": "^15.0.0",
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -30,6 +31,7 @@
   "devDependencies": {
     "@types/react": "~19.3.0",
     "babel-preset-expo": "^58.0.32",
+    "patch-package": "^8.0.1",
     "typescript": "~6.0.3"
   },
   "private": true
