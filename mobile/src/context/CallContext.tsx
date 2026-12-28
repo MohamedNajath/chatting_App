@@ -55,8 +55,13 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   const pcRef = useRef<RTCPeerConnectionLike | null>(null);
   const localStreamRef = useRef<MediaStreamLike | null>(null);
   const pendingIceRef = useRef<unknown[]>([]);
+  const remoteDescriptionPendingRef = useRef(false);
   const durationTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const endResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const iceRecoveryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const iceRestartTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const iceRecoveryPendingRef = useRef(false);
+  const iceRecoveryExhaustedRef = useRef(false);
 
   const stopRingVibration = () => {
     try {
@@ -72,7 +77,18 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       clearInterval(durationTimerRef.current);
       durationTimerRef.current = null;
     }
+    if (iceRecoveryTimerRef.current) {
+      clearTimeout(iceRecoveryTimerRef.current);
+      iceRecoveryTimerRef.current = null;
+    }
+    if (iceRestartTimeoutRef.current) {
+      clearTimeout(iceRestartTimeoutRef.current);
+      iceRestartTimeoutRef.current = null;
+    }
+    iceRecoveryPendingRef.current = false;
+    iceRecoveryExhaustedRef.current = false;
     pendingIceRef.current = [];
+    remoteDescriptionPendingRef.current = false;
 
     if (pcRef.current) {
       try {
@@ -124,6 +140,109 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     }, 1000);
   }, []);
 
+  const restartIce = useCallback(async (callId: string) => {
+    const pc = pcRef.current;
+    const current = activeCallRef.current;
+    if (
+      !pc ||
+      !current ||
+      current.callId !== callId ||
+      current.direction !== 'outgoing' ||
+      iceRecoveryPendingRef.current
+    ) {
+      return;
+    }
+
+    iceRecoveryPendingRef.current = true;
+    setActiveCall((prev) =>
+      prev && prev.callId === callId && prev.status === 'connected'
+        ? { ...prev, status: 'connecting' }
+        : prev
+    );
+    try {
+      try {
+        const res = await api.getIceServers();
+        if (res.relayConfigured && res.iceServers.length > 0) {
+          pc.setConfiguration({
+            iceServers: res.iceServers,
+            iceTransportPolicy: 'all',
+            iceCandidatePoolSize: 2,
+          });
+        }
+      } catch (err) {
+        console.warn('[call] Could not refresh ICE server credentials:', err);
+      }
+
+      pc.restartIce?.();
+      const offer = await pc.createOffer({ iceRestart: true });
+      await pc.setLocalDescription(offer);
+      socketManager.getSocket()?.emit('call:offer', { callId, sdp: offer });
+      iceRestartTimeoutRef.current = setTimeout(() => {
+        iceRestartTimeoutRef.current = null;
+        iceRecoveryPendingRef.current = false;
+        iceRecoveryExhaustedRef.current = true;
+        Alert.alert(
+          'Audio Reconnecting',
+          'The audio connection could not be restored. Check your network and TURN server configuration.'
+        );
+      }, 12000);
+    } catch (err) {
+      iceRecoveryPendingRef.current = false;
+      iceRecoveryExhaustedRef.current = true;
+      console.warn('[call] ICE restart error:', err);
+      Alert.alert(
+        'Audio Reconnecting',
+        'The audio connection could not be restored. Check your network and TURN server configuration.'
+      );
+    }
+  }, []);
+
+  const requestIceRecovery = useCallback(
+    (callId: string, immediate = false) => {
+      const current = activeCallRef.current;
+      if (
+        !current ||
+        current.callId !== callId ||
+        iceRecoveryPendingRef.current ||
+        iceRecoveryExhaustedRef.current
+      ) {
+        return;
+      }
+
+      if (iceRecoveryTimerRef.current) clearTimeout(iceRecoveryTimerRef.current);
+      iceRecoveryTimerRef.current = setTimeout(() => {
+        iceRecoveryTimerRef.current = null;
+        const latest = activeCallRef.current;
+        if (!latest || latest.callId !== callId) return;
+
+        const pc = pcRef.current;
+        if (
+          pc?.connectionState === 'connected' ||
+          pc?.iceConnectionState === 'connected' ||
+          pc?.iceConnectionState === 'completed'
+        ) {
+          return;
+        }
+
+        if (latest.direction === 'outgoing') {
+          void restartIce(callId);
+        } else {
+          iceRecoveryPendingRef.current = true;
+          socketManager.getSocket()?.emit('call:ice-restart-request', { callId });
+          iceRestartTimeoutRef.current = setTimeout(() => {
+            iceRestartTimeoutRef.current = null;
+            iceRecoveryPendingRef.current = false;
+            iceRecoveryExhaustedRef.current = true;
+            Alert.alert(
+              'Audio Reconnecting',
+              'The audio connection could not be restored. Check your network and TURN server configuration.'
+            );
+          }, 12000);
+        }
+      }, immediate ? 0 : 5000);
+    },
+    [restartIce]
+  );
   const ensureMicPermission = async (): Promise<boolean> => {
     try {
       const status = await AudioModule.requestRecordingPermissionsAsync();
@@ -157,9 +276,12 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
         const res = await api.getIceServers();
         if (Array.isArray(res.iceServers) && res.iceServers.length > 0) {
           iceServers = res.iceServers;
+          if (!res.relayConfigured) {
+            console.warn('[call] No TURN relay is configured; calls may fail on restrictive networks');
+          }
         }
       } catch {
-        // use default STUN
+        console.warn('[call] Could not load ICE server configuration; using STUN fallback');
       }
 
       const stream = await rtc.mediaDevices.getUserMedia({ audio: true, video: false });
@@ -189,18 +311,40 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       };
 
       const markConnected = () => {
-        const state = pc.connectionState || pc.iceConnectionState;
-        if (state === 'connected' || state === 'completed') {
+        const connectionState = pc.connectionState;
+        const iceState = pc.iceConnectionState;
+        if (
+          connectionState === 'connected' ||
+          iceState === 'connected' ||
+          iceState === 'completed'
+        ) {
+          if (iceRecoveryTimerRef.current) {
+            clearTimeout(iceRecoveryTimerRef.current);
+            iceRecoveryTimerRef.current = null;
+          }
+          if (iceRestartTimeoutRef.current) {
+            clearTimeout(iceRestartTimeoutRef.current);
+            iceRestartTimeoutRef.current = null;
+          }
+          iceRecoveryPendingRef.current = false;
+          iceRecoveryExhaustedRef.current = false;
           setActiveCall((prev) =>
             prev && prev.callId === callId ? { ...prev, status: 'connected' } : prev
           );
           startDurationTimer();
-        } else if (state === 'failed') {
-          console.warn('[call] WebRTC ICE connection failed (check TURN/network)');
-          Alert.alert(
-            'Audio Connection Failed',
-            'Could not connect audio across your networks. Configure TURN (turns:443) credentials on the server to connect calls on 4G/5G without a VPN.'
+        } else if (
+          connectionState === 'failed' ||
+          iceState === 'failed' ||
+          connectionState === 'disconnected' ||
+          iceState === 'disconnected'
+        ) {
+          requestIceRecovery(
+            callId,
+            connectionState === 'failed' || iceState === 'failed'
           );
+        }
+        if (connectionState === 'failed' || iceState === 'failed') {
+          console.warn('[call] WebRTC ICE connection failed (check TURN/network)');
         }
       };
 
@@ -209,19 +353,20 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
 
       return pc;
     },
-    [startDurationTimer]
+    [startDurationTimer, requestIceRecovery]
   );
 
   const flushPendingIce = useCallback(async (pc: RTCPeerConnectionLike) => {
     const rtc = getWebRTCModule();
-    if (!rtc || pendingIceRef.current.length === 0) return;
-    const items = [...pendingIceRef.current];
-    pendingIceRef.current = [];
-    for (const raw of items) {
-      try {
-        await pc.addIceCandidate(new rtc.RTCIceCandidate(raw as Record<string, unknown>));
-      } catch {
-        // ignore stale ICE candidates
+    if (!rtc) return;
+    while (pendingIceRef.current.length > 0) {
+      const items = pendingIceRef.current.splice(0);
+      for (const raw of items) {
+        try {
+          await pc.addIceCandidate(new rtc.RTCIceCandidate(raw as Record<string, unknown>));
+        } catch {
+          // Ignore candidates from a superseded ICE generation.
+        }
       }
     }
   }, []);
@@ -268,6 +413,43 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
         });
         Vibration.vibrate([0, 700, 500], true);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      };
+
+      const onSocketConnect = () => {
+        const current = activeCallRef.current;
+        if (!current || current.status === 'ended' || current.callId === 'pending') return;
+
+        socket.emit(
+          'call:resume',
+          { callId: current.callId },
+          (res?: { ok: boolean }) => {
+            if (activeCallRef.current?.callId !== current.callId) return;
+            if (!res?.ok) {
+              cleanupMedia();
+              setActiveCall((prev) =>
+                prev && prev.callId === current.callId
+                  ? {
+                      ...prev,
+                      status: 'ended',
+                      endReason: prev.durationSec > 0 ? 'completed' : 'canceled',
+                    }
+                  : prev
+              );
+              scheduleClearCall();
+              return;
+            }
+
+            const pc = pcRef.current;
+            if (
+              pc?.connectionState === 'disconnected' ||
+              pc?.connectionState === 'failed' ||
+              pc?.iceConnectionState === 'disconnected' ||
+              pc?.iceConnectionState === 'failed'
+            ) {
+              requestIceRecovery(current.callId, true);
+            }
+          }
+        );
       };
 
       const onAccepted = async ({ callId }: { callId: string }) => {
@@ -322,18 +504,15 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
         try {
           const pc = await setupPeerConnection(callId);
           if (!pc) return;
+          remoteDescriptionPendingRef.current = true;
           await pc.setRemoteDescription(new rtc.RTCSessionDescription(sdp));
           await flushPendingIce(pc);
+          remoteDescriptionPendingRef.current = false;
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
           socket.emit('call:answer', { callId, sdp: answer });
-          setActiveCall((prev) =>
-            prev && prev.callId === callId && prev.status !== 'connected'
-              ? { ...prev, status: 'connected' }
-              : prev
-          );
-          startDurationTimer();
         } catch (err) {
+          remoteDescriptionPendingRef.current = false;
           console.warn('[call] Answer error:', err);
           socket.emit('call:end', { callId });
         }
@@ -351,14 +530,19 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
         if (!pc || !rtc || activeCallRef.current?.callId !== callId) return;
 
         try {
+          remoteDescriptionPendingRef.current = true;
           await pc.setRemoteDescription(new rtc.RTCSessionDescription(sdp));
           await flushPendingIce(pc);
-          setActiveCall((prev) =>
-            prev && prev.callId === callId ? { ...prev, status: 'connected' } : prev
-          );
-          startDurationTimer();
+          remoteDescriptionPendingRef.current = false;
         } catch (err) {
+          remoteDescriptionPendingRef.current = false;
           console.warn('[call] setRemoteDescription error:', err);
+        }
+      };
+
+      const onIceRestartRequest = ({ callId }: { callId: string }) => {
+        if (activeCallRef.current?.callId === callId) {
+          void restartIce(callId);
         }
       };
 
@@ -372,7 +556,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
         if (activeCallRef.current?.callId !== callId) return;
         const pc = pcRef.current;
         const rtc = getWebRTCModule();
-        if (!pc || !rtc || !pc.remoteDescription) {
+        if (!pc || !rtc || remoteDescriptionPendingRef.current || !pc.remoteDescription) {
           pendingIceRef.current.push(candidate);
           return;
         }
@@ -416,22 +600,26 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
 
       // Deduplicate before binding in case socket reference is re-notified
       socket.off('call:incoming', onIncoming);
+      socket.off('connect', onSocketConnect);
       socket.off('call:accepted', onAccepted);
       socket.off('call:offer', onOffer);
       socket.off('call:answer', onAnswer);
+      socket.off('call:ice-restart-request', onIceRestartRequest);
       socket.off('call:ice-candidate', onIceCandidate);
       socket.off('call:mute-state', onMuteState);
       socket.off('call:ended', onEnded);
 
       socket.on('call:incoming', onIncoming);
+      socket.on('connect', onSocketConnect);
       socket.on('call:accepted', onAccepted);
       socket.on('call:offer', onOffer);
       socket.on('call:answer', onAnswer);
+      socket.on('call:ice-restart-request', onIceRestartRequest);
       socket.on('call:ice-candidate', onIceCandidate);
       socket.on('call:mute-state', onMuteState);
       socket.on('call:ended', onEnded);
     });
-  }, [user?.id, token, cleanupMedia, setupPeerConnection, flushPendingIce, startDurationTimer, scheduleClearCall]);
+  }, [user?.id, token, cleanupMedia, setupPeerConnection, flushPendingIce, startDurationTimer, scheduleClearCall, restartIce, requestIceRecovery]);
 
   useEffect(() => {
     return () => {

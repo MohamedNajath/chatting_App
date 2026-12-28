@@ -2,6 +2,7 @@ const { getDb, scheduleSave, createId, buildMessageDto, buildConversationDto, sa
 const { verifyToken } = require('./auth');
 
 const RING_TIMEOUT_MS = 45000;
+const CALL_DISCONNECT_GRACE_MS = 30000;
 
 function formatCallDuration(seconds) {
   const s = Math.max(0, Math.floor(seconds || 0));
@@ -99,6 +100,10 @@ function setupSocket(io) {
       clearTimeout(call.ringTimer);
       call.ringTimer = null;
     }
+    for (const timer of call.disconnectTimers.values()) {
+      clearTimeout(timer);
+    }
+    call.disconnectTimers.clear();
 
     activeCalls.delete(callId);
     if (userActiveCall.get(call.callerId) === callId) {
@@ -366,6 +371,14 @@ function setupSocket(io) {
     }
     set.add(socket.id);
 
+    const activeCallId = userActiveCall.get(userId);
+    const activeCall = activeCalls.get(activeCallId);
+    const disconnectTimer = activeCall?.disconnectTimers.get(userId);
+    if (disconnectTimer) {
+      clearTimeout(disconnectTimer);
+      activeCall.disconnectTimers.delete(userId);
+    }
+
     // Mark undelivered messages to this user as delivered
     const userConvs = db.conversations.filter((c) => c.participantIds.includes(userId));
     for (const conv of userConvs) {
@@ -531,6 +544,7 @@ function setupSocket(io) {
         startedAt: Date.now(),
         acceptedAt: null,
         ringTimer: null,
+        disconnectTimers: new Map(),
       };
 
       callRecord.ringTimer = setTimeout(() => {
@@ -600,6 +614,14 @@ function setupSocket(io) {
       finalizeCall(callId, call.acceptedAt ? 'completed' : 'canceled', userId);
     });
 
+    socket.on('call:resume', ({ callId } = {}, ack) => {
+      const call = activeCalls.get(callId);
+      const isParticipant = call && (call.calleeId === userId || call.callerId === userId);
+      if (typeof ack === 'function') {
+        ack({ ok: Boolean(isParticipant) });
+      }
+    });
+
     socket.on('call:offer', ({ callId, sdp } = {}) => {
       const call = activeCalls.get(callId);
       if (!call || !sdp) return;
@@ -612,6 +634,12 @@ function setupSocket(io) {
       if (!call || !sdp) return;
       const peerId = call.callerId === userId ? call.calleeId : call.callerId;
       emitToUser(peerId, 'call:answer', { callId, fromUserId: userId, sdp });
+    });
+
+    socket.on('call:ice-restart-request', ({ callId } = {}) => {
+      const call = activeCalls.get(callId);
+      if (!call || call.calleeId !== userId) return;
+      emitToUser(call.callerId, 'call:ice-restart-request', { callId });
     });
 
     socket.on('call:ice-candidate', ({ callId, candidate } = {}) => {
@@ -635,10 +663,21 @@ function setupSocket(io) {
         if (s.size === 0) {
           userSockets.delete(userId);
 
-          // Hang up any active call if this user went completely offline
+          // Give established calls a short window to survive a brief Socket.IO reconnect.
           const activeCallId = userActiveCall.get(userId);
           if (activeCallId) {
-            finalizeCall(activeCallId, 'ended', userId);
+            const call = activeCalls.get(activeCallId);
+            if (call && call.acceptedAt) {
+              const disconnectTimer = setTimeout(() => {
+                call.disconnectTimers.delete(userId);
+                if (!userSockets.has(userId)) {
+                  finalizeCall(activeCallId, 'ended', userId);
+                }
+              }, CALL_DISCONNECT_GRACE_MS);
+              call.disconnectTimers.set(userId, disconnectTimer);
+            } else if (call) {
+              finalizeCall(activeCallId, 'ended', userId);
+            }
           }
 
           const now = new Date().toISOString();

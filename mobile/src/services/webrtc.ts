@@ -35,10 +35,16 @@ export interface RTCPeerConnectionLike {
   remoteDescription: unknown;
   connectionState?: string;
   iceConnectionState?: string;
+  setConfiguration: (config: {
+    iceServers: { urls: string | string[]; username?: string; credential?: string }[];
+    iceTransportPolicy?: 'all' | 'relay';
+    iceCandidatePoolSize?: number;
+  }) => void;
   addTrack: (track: MediaTrackLike, stream: MediaStreamLike) => unknown;
   addStream?: (stream: MediaStreamLike) => void;
   createOffer: (options?: Record<string, unknown>) => Promise<{ type: string; sdp: string }>;
   createAnswer: () => Promise<{ type: string; sdp: string }>;
+  restartIce?: () => void;
   setLocalDescription: (desc: unknown) => Promise<void>;
   setRemoteDescription: (desc: unknown) => Promise<void>;
   addIceCandidate: (candidate: unknown) => Promise<void>;

@@ -76,6 +76,7 @@ pulsechat/
   - Minimize button lets you keep texting while on a call (tap the green top pill to return)
   - Automatic call history chips in chat (`Audio call • 2:14`, `Missed audio call`, `Declined audio call`) with tap-to-call-back
   - Auto-timeout for unanswered calls (45s), busy detection, and clean disconnect hang-up
+  - Automatic ICE restart attempts with refreshed TURN credentials when a call's network path drops; reliable calls across restrictive mobile networks still require TURN credentials on the backend
   - Graceful fallback in **Expo Go** (signaling UI works without crashing; live microphone audio uses `react-native-webrtc` inside an Android dev build / APK)
 - **Message Interactions**: Long-press any message to add quick emoji reactions, reply with quoted previews, or delete your own messages for everyone.
 - **Auth & Profiles**: Email/password sign-up and sign-in (JWT + `scrypt` hashed passwords), editable display name, bio, profile photo upload, and avatar color picker.

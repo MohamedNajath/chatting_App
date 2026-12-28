@@ -130,6 +130,13 @@ function getLocalLanIps() {
 }
 
 server.listen(PORT, HOST, () => {
+  if (
+    !(process.env.METERED_TURN_DOMAIN && process.env.METERED_TURN_API_KEY) &&
+    !(process.env.TURN_URLS || process.env.TURN_URL)
+  ) {
+    console.warn('[ice] TURN relay is not configured; only STUN candidates will be available');
+  }
+
   const lanIps = getLocalLanIps();
   console.log(`\n🚀 PulseChat server running on http://localhost:${PORT}`);
   console.log(`   Android Emulator URL : http://10.0.2.2:${PORT}`);

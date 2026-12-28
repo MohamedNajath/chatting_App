@@ -108,6 +108,7 @@ class ApiClient {
   getIceServers() {
     return this.request<{
       iceServers: { urls: string | string[]; username?: string; credential?: string }[];
+      relayConfigured?: boolean;
     }>('/api/config/ice');
   }
 

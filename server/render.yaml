@@ -11,11 +11,11 @@ services:
         value: 3001
       - key: JWT_SECRET
         generateValue: true
-      # Optional: Free Metered.ca OpenRelay TURN credentials for audio calls without VPN
-      # - key: METERED_TURN_DOMAIN
-      #   value: your-app.metered.live
-      # - key: METERED_TURN_API_KEY
-      #   value: your-api-key
+      # Set these in the Render dashboard; never commit the Metered API key.
+      - key: METERED_TURN_DOMAIN
+        sync: false
+      - key: METERED_TURN_API_KEY
+        sync: false
       # Or custom self-hosted / Twilio TURN server (comma-separated URLs supported)
       # - key: TURN_URLS
       #   value: turn:turn.example.com:3478?transport=udp,turn:turn.example.com:3478?transport=tcp,turns:turn.example.com:443?transport=tcp
